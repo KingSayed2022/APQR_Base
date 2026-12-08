@@ -1,0 +1,42 @@
+name: Build installer from zip
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip source
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem -Filter "APQR_Base_*_source.zip" | Select-Object -First 1
+          Expand-Archive -Path $zip.FullName -DestinationPath src -Force
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install packages
+        working-directory: src/APQR_Base
+        run: python -m pip install -r requirements.txt pyinstaller
+      - name: Run tests
+        working-directory: src/APQR_Base
+        run: python tests/test_core.py
+      - name: Build exe
+        working-directory: src/APQR_Base
+        run: pyinstaller --noconfirm --clean --windowed --name APQR_Base --icon assets/icon.ico --add-data "assets;assets" --exclude-module tkinter main.py
+      - name: Build installer
+        working-directory: src/APQR_Base
+        run: |
+          choco install innosetup -y
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss
+      - uses: actions/upload-artifact@v4
+        with:
+          name: APQR_Base_Setup
+          path: src/APQR_Base/Output/APQR_Base_Setup.exe
+      - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          files: src/APQR_Base/Output/APQR_Base_Setup.exe
